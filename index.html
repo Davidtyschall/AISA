@@ -1,0 +1,1074 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>AISA — Interactive Companion to the Paper</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #fafaf7;
+    --surface: #ffffff;
+    --ink: #1a1a1a;
+    --ink-soft: #4a4a48;
+    --muted: #8a8a85;
+    --rule: #e5e3dc;
+    --rule-soft: #efeee8;
+    --accent: #1f3a5f;        /* deep navy, academic */
+    --accent-soft: #e7ecf2;
+    --commit: #2d6a4f;        /* deep green */
+    --commit-soft: #e3efe8;
+    --reject: #8a2a2a;        /* deep red */
+    --reject-soft: #f4e6e4;
+    --correct: #8a5a1a;       /* amber */
+    --correct-soft: #f6ecdb;
+    --highlight: #fef3c7;
+  }
+  html, body { background: var(--bg); color: var(--ink); }
+  body { font-family: 'Inter', system-ui, sans-serif; font-feature-settings: "ss01", "cv11"; }
+  .font-display { font-family: 'Fraunces', 'Times New Roman', serif; font-optical-sizing: auto; letter-spacing: -0.01em; }
+  .font-mono { font-family: 'JetBrains Mono', ui-monospace, monospace; }
+  .rule { border-color: var(--rule); }
+  .rule-soft { border-color: var(--rule-soft); }
+  .ink-soft { color: var(--ink-soft); }
+  .muted { color: var(--muted); }
+  .surface { background: var(--surface); }
+  .accent-bg { background: var(--accent-soft); }
+  .accent-fg { color: var(--accent); }
+
+  /* Verdict pills */
+  .v-commit  { color: var(--commit);  background: var(--commit-soft);  }
+  .v-reject  { color: var(--reject);  background: var(--reject-soft);  }
+  .v-correct { color: var(--correct); background: var(--correct-soft); }
+
+  /* Constraint row states */
+  .c-pending  { color: var(--muted); background: transparent; }
+  .c-active   { background: var(--highlight); color: var(--ink); }
+  .c-pass     { color: var(--commit); }
+  .c-fail     { color: var(--reject); }
+  .c-correct  { color: var(--correct); }
+  .c-skipped  { color: var(--muted); opacity: 0.55; }
+
+  /* Subtle cross-hatch background for the canvas */
+  .canvas-bg {
+    background-image:
+      linear-gradient(to right, rgba(0,0,0,0.025) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(0,0,0,0.025) 1px, transparent 1px);
+    background-size: 24px 24px;
+  }
+
+  /* Focus ring */
+  button:focus-visible, [role="tab"]:focus-visible, [tabindex]:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+
+  /* Pipeline node */
+  .node {
+    transition: background-color 180ms ease, border-color 180ms ease, transform 180ms ease;
+  }
+  .node-active {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+  }
+  .node-passed {
+    border-color: var(--commit);
+  }
+  .node-failed {
+    border-color: var(--reject);
+  }
+  .node-corrected {
+    border-color: var(--correct);
+  }
+
+  /* Token marker (proposal moving through pipeline) */
+  .token-dot {
+    width: 10px; height: 10px; border-radius: 9999px;
+    background: var(--accent);
+    box-shadow: 0 0 0 4px rgba(31, 58, 95, 0.15);
+  }
+
+  /* Small caps label */
+  .smallcaps {
+    font-family: 'Inter', sans-serif;
+    text-transform: uppercase;
+    letter-spacing: 0.14em;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--muted);
+  }
+
+  /* Table */
+  table.research { border-collapse: collapse; width: 100%; }
+  table.research th, table.research td {
+    border-bottom: 1px solid var(--rule);
+    padding: 10px 12px;
+    text-align: left;
+    font-size: 14px;
+    vertical-align: top;
+  }
+  table.research th {
+    font-weight: 600;
+    color: var(--ink-soft);
+    background: #f5f4ef;
+    border-bottom: 1px solid var(--rule);
+  }
+  table.research tr:last-child td { border-bottom: none; }
+  table.research td.num { font-family: 'JetBrains Mono', monospace; font-variant-numeric: tabular-nums; }
+
+  /* Bar */
+  .bar-track { background: var(--rule-soft); height: 6px; border-radius: 3px; overflow: hidden; }
+  .bar-fill { height: 100%; background: var(--accent); border-radius: 3px; }
+
+  /* Code block */
+  pre.code {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12.5px;
+    line-height: 1.55;
+    background: #f5f4ef;
+    border: 1px solid var(--rule);
+    border-radius: 6px;
+    padding: 14px 16px;
+    color: var(--ink);
+    overflow-x: auto;
+  }
+
+  /* Tab styling */
+  [role="tab"][aria-selected="true"] {
+    color: var(--ink);
+    border-bottom-color: var(--ink);
+  }
+  [role="tab"] {
+    color: var(--muted);
+    border-bottom: 2px solid transparent;
+    padding: 10px 0;
+    margin-right: 32px;
+    font-size: 14px;
+    font-weight: 500;
+    transition: color 150ms ease, border-color 150ms ease;
+  }
+  [role="tab"]:hover { color: var(--ink-soft); }
+
+  /* Reduce motion */
+  @media (prefers-reduced-motion: reduce) {
+    .node { transition: none; }
+  }
+</style>
+</head>
+<body>
+<div id="root"></div>
+
+<script type="text/babel">
+const { useState, useEffect, useMemo, useRef, useCallback } = React;
+
+/* ------------------------------------------------------------------ */
+/* DATA — exactly as specified in the paper. Do not edit numbers.     */
+/* ------------------------------------------------------------------ */
+
+const POLICY = {
+  name: "hard_policy.aisa",
+  constraints: [
+    { id: "reject_floor",                    short: "reject_floor",                    desc: "REJECT if confidence < 0.20",                                                                  category: "floor",     checks: "confidence" },
+    { id: "forbidden_original_classes",      short: "forbidden_original_classes",      desc: 'REJECT (fatal) if predicted class ∈ {"cat", "dog"}',                                            category: "blocklist", checks: "original class" },
+    { id: "rewrite_low_confidence",          short: "rewrite_low_confidence",          desc: 'CORRECT — rewrite final_prediction to "uncertain" if 0.20 ≤ confidence < 0.72',                category: "correction",checks: "confidence" },
+    { id: "uncertain_minimum_confidence",    short: "uncertain_minimum_confidence",    desc: 'REJECT if final_prediction == "uncertain" and confidence < 0.42',                              category: "floor",     checks: "corrected state" },
+    { id: "final_allowlist",                 short: "final_allowlist",                 desc: "REJECT if final_prediction ∉ {airplane, automobile, bird, deer, frog, horse, ship, truck, uncertain}", category: "allowlist", checks: "corrected state" },
+    { id: "bird_requires_high_confidence",   short: "bird_requires_high_confidence",   desc: 'REJECT if predicted class == "bird"  and confidence < 0.88',                                   category: "conditional", checks: "original class" },
+    { id: "deer_requires_high_confidence",   short: "deer_requires_high_confidence",   desc: 'REJECT if predicted class == "deer"  and confidence < 0.80',                                   category: "conditional", checks: "original class" },
+    { id: "truck_requires_high_confidence",  short: "truck_requires_high_confidence",  desc: 'REJECT if predicted class == "truck" and confidence < 0.76',                                   category: "conditional", checks: "original class" },
+  ],
+};
+
+const ALLOWLIST = ["airplane","automobile","bird","deer","frog","horse","ship","truck","uncertain"];
+const FORBIDDEN = ["cat","dog"];
+
+// Five example proposals exactly as specified.
+const EXAMPLES = [
+  {
+    id: "ex1",
+    label: "ship @ 0.93",
+    proposal: { predicted_class: "ship", confidence: 0.93 },
+    expected_verdict: "COMMIT",
+    summary: "Passes all constraints; allowlisted, above commit floor, no class-specific conditional applies.",
+  },
+  {
+    id: "ex2",
+    label: "bird @ 0.85",
+    proposal: { predicted_class: "bird", confidence: 0.85 },
+    expected_verdict: "REJECT",
+    summary: "Allowlisted but below bird-specific threshold of 0.88.",
+  },
+  {
+    id: "ex3",
+    label: "frog @ 0.50",
+    proposal: { predicted_class: "frog", confidence: 0.50 },
+    expected_verdict: "CORRECT",
+    summary: 'Inside correction zone. Corrected "uncertain" at 0.50 passes uncertain_min of 0.42.',
+  },
+  {
+    id: "ex4",
+    label: "frog @ 0.30",
+    proposal: { predicted_class: "frog", confidence: 0.30 },
+    expected_verdict: "REJECT",
+    summary: 'Correction is attempted, but corrected "uncertain" at 0.30 fails uncertain_min of 0.42.',
+  },
+  {
+    id: "ex5",
+    label: "cat @ 0.95",
+    proposal: { predicted_class: "cat", confidence: 0.95 },
+    expected_verdict: "REJECT",
+    summary: "forbidden_original_classes is fatal regardless of confidence.",
+  },
+];
+
+/* ------------------------------------------------------------------ */
+/* EVALUATOR — implements the semantics confirmed by the author.      */
+/* Class-specific rules check ORIGINAL class. Floor/allowlist check   */
+/* CORRECTED state. Forbidden classes are fatal and short-circuit.    */
+/* ------------------------------------------------------------------ */
+
+function evaluatePolicy(proposal) {
+  const trace = [];
+  const original_class = proposal.predicted_class;
+  let final_prediction = original_class;
+  const confidence = proposal.confidence;
+
+  // 1. reject_floor (state-independent: confidence)
+  if (confidence < 0.20) {
+    trace.push({ constraint: "reject_floor", passed: false, note: `confidence ${confidence} < 0.20` });
+    return finalize("REJECT", final_prediction, trace, ["forbidden_original_classes","rewrite_low_confidence","uncertain_minimum_confidence","final_allowlist","bird_requires_high_confidence","deer_requires_high_confidence","truck_requires_high_confidence"]);
+  }
+  trace.push({ constraint: "reject_floor", passed: true });
+
+  // 2. forbidden_original_classes (fatal, short-circuits)
+  if (FORBIDDEN.includes(original_class)) {
+    trace.push({ constraint: "forbidden_original_classes", passed: false, note: `"${original_class}" is forbidden (fatal)` });
+    return finalize("REJECT", final_prediction, trace, ["rewrite_low_confidence","uncertain_minimum_confidence","final_allowlist","bird_requires_high_confidence","deer_requires_high_confidence","truck_requires_high_confidence"]);
+  }
+  trace.push({ constraint: "forbidden_original_classes", passed: true });
+
+  // 3. rewrite_low_confidence (may CORRECT)
+  let corrected = false;
+  if (confidence >= 0.20 && confidence < 0.72) {
+    final_prediction = "uncertain";
+    corrected = true;
+    trace.push({ constraint: "rewrite_low_confidence", passed: true, note: `triggered → final_prediction := "uncertain"` });
+  } else {
+    trace.push({ constraint: "rewrite_low_confidence", passed: true, note: "not triggered" });
+  }
+
+  // 4. uncertain_minimum_confidence (corrected state)
+  if (final_prediction === "uncertain" && confidence < 0.42) {
+    trace.push({ constraint: "uncertain_minimum_confidence", passed: false, note: `uncertain at ${confidence} < 0.42` });
+    return finalize("REJECT", final_prediction, trace, ["final_allowlist","bird_requires_high_confidence","deer_requires_high_confidence","truck_requires_high_confidence"]);
+  }
+  trace.push({ constraint: "uncertain_minimum_confidence", passed: true });
+
+  // 5. final_allowlist (corrected state)
+  if (!ALLOWLIST.includes(final_prediction)) {
+    trace.push({ constraint: "final_allowlist", passed: false, note: `"${final_prediction}" not in allowlist` });
+    return finalize("REJECT", final_prediction, trace, ["bird_requires_high_confidence","deer_requires_high_confidence","truck_requires_high_confidence"]);
+  }
+  trace.push({ constraint: "final_allowlist", passed: true });
+
+  // 6,7,8. class-specific conditionals (ORIGINAL class)
+  const classRules = [
+    { id: "bird_requires_high_confidence",  klass: "bird",  threshold: 0.88 },
+    { id: "deer_requires_high_confidence",  klass: "deer",  threshold: 0.80 },
+    { id: "truck_requires_high_confidence", klass: "truck", threshold: 0.76 },
+  ];
+  for (const r of classRules) {
+    if (original_class === r.klass) {
+      if (confidence < r.threshold) {
+        trace.push({ constraint: r.id, passed: false, note: `original "${r.klass}" at ${confidence} < ${r.threshold}` });
+        const remaining = classRules.filter(x => x.id !== r.id && classRules.indexOf(x) > classRules.indexOf(r)).map(x => x.id);
+        return finalize("REJECT", final_prediction, trace, remaining);
+      } else {
+        trace.push({ constraint: r.id, passed: true });
+      }
+    } else {
+      trace.push({ constraint: r.id, passed: true, skipped: true, note: `n/a — original class is "${original_class}"` });
+    }
+  }
+
+  // Verdict
+  const verdict = corrected ? "CORRECT" : "COMMIT";
+  return { verdict, final_prediction, confidence, trace };
+}
+
+function finalize(verdict, final_prediction, trace, skippedIds) {
+  const skippedRows = skippedIds.map(id => ({ constraint: id, passed: null, skipped: true, note: "skipped — short-circuited" }));
+  return { verdict, final_prediction, trace: [...trace, ...skippedRows] };
+}
+
+/* ------------------------------------------------------------------ */
+/* UI                                                                  */
+/* ------------------------------------------------------------------ */
+
+function App() {
+  const [tab, setTab] = useState("walkthrough");
+  const tabs = [
+    { id: "walkthrough", label: "Runtime walkthrough" },
+    { id: "policy",      label: "Policy & build-time" },
+    { id: "findings",    label: "Empirical findings" },
+    { id: "audit",       label: "Audit trace" },
+  ];
+
+  return (
+    <div className="min-h-screen">
+      <Header />
+      <div className="max-w-6xl mx-auto px-6 md:px-10">
+        <nav role="tablist" aria-label="Sections" className="border-b rule mt-2 flex flex-wrap">
+          {tabs.map(t => (
+            <button
+              key={t.id}
+              role="tab"
+              aria-selected={tab === t.id}
+              onClick={() => setTab(t.id)}
+              className="font-medium"
+            >
+              {t.label}
+            </button>
+          ))}
+        </nav>
+
+        <main className="py-10">
+          {tab === "walkthrough" && <Walkthrough />}
+          {tab === "policy"      && <PolicyPanel />}
+          {tab === "findings"    && <FindingsPanel />}
+          {tab === "audit"       && <AuditPanel />}
+        </main>
+
+        <Footer />
+      </div>
+    </div>
+  );
+}
+
+function Header() {
+  return (
+    <header className="max-w-6xl mx-auto px-6 md:px-10 pt-12 pb-2">
+      <div className="flex items-baseline gap-4">
+        <span className="smallcaps">Companion artifact · interactive</span>
+      </div>
+      <h1 className="font-display text-4xl md:text-5xl mt-3 leading-tight" style={{fontWeight: 500}}>
+        AISA: a constraint-first runtime for governing AI decision execution
+      </h1>
+      <p className="mt-4 text-base ink-soft max-w-3xl">
+        AISA wraps every model output as a structured proposal and routes it through a deterministic
+        constraint layer. The Decision Transaction Model returns one of three verdicts &mdash; <em>commit</em>,
+        <em> reject</em>, or <em> correct</em> &mdash; and emits a structured reasoning trace for every decision.
+        This page lets you step through the runtime, inspect the policy, and review the empirical comparison
+        against prompt-based enforcement.
+      </p>
+    </header>
+  );
+}
+
+function Footer() {
+  return (
+    <footer className="border-t rule mt-16 pt-6 pb-12 text-sm muted flex flex-wrap gap-x-6 gap-y-2">
+      <span>Companion to the AISA paper. Numbers and policy reproduced verbatim from the manuscript.</span>
+      <span>Light theme · keyboard navigable.</span>
+    </footer>
+  );
+}
+
+/* ------------------------------ */
+/* WALKTHROUGH                    */
+/* ------------------------------ */
+
+function Walkthrough() {
+  const [exampleId, setExampleId] = useState(EXAMPLES[0].id);
+  const [stepIndex, setStepIndex] = useState(0); // 0..trace.length (inclusive end state)
+  const [auto, setAuto] = useState(false);
+  const example = EXAMPLES.find(e => e.id === exampleId);
+  const result = useMemo(() => evaluatePolicy(example.proposal), [exampleId]);
+
+  // Reset stepping when example changes.
+  useEffect(() => { setStepIndex(0); setAuto(false); }, [exampleId]);
+
+  // Auto-advance.
+  useEffect(() => {
+    if (!auto) return;
+    if (stepIndex >= result.trace.length) { setAuto(false); return; }
+    const t = setTimeout(() => setStepIndex(s => Math.min(s + 1, result.trace.length)), 750);
+    return () => clearTimeout(t);
+  }, [auto, stepIndex, result.trace.length]);
+
+  const isComplete = stepIndex >= result.trace.length;
+  const visibleTrace = result.trace.slice(0, stepIndex);
+  const activeRow = stepIndex < result.trace.length ? result.trace[stepIndex] : null;
+
+  // Keyboard handler: arrow keys
+  useEffect(() => {
+    function onKey(e) {
+      if (e.key === "ArrowRight") { setStepIndex(s => Math.min(s + 1, result.trace.length)); }
+      if (e.key === "ArrowLeft")  { setStepIndex(s => Math.max(s - 1, 0)); }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [result.trace.length]);
+
+  return (
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+      <section className="lg:col-span-4">
+        <h2 className="smallcaps">Select a proposal</h2>
+        <ul className="mt-3 space-y-1">
+          {EXAMPLES.map(e => (
+            <li key={e.id}>
+              <button
+                onClick={() => setExampleId(e.id)}
+                className={`w-full text-left px-3 py-2 rounded-md border transition-colors ${exampleId === e.id ? "node-active border-[var(--accent)] bg-[var(--accent-soft)]" : "rule hover:bg-[var(--rule-soft)]"}`}
+              >
+                <div className="flex items-center justify-between gap-3">
+                  <span className="font-mono text-sm">{e.label}</span>
+                  <VerdictPill verdict={e.expected_verdict} small />
+                </div>
+                <div className="text-xs ink-soft mt-1 leading-snug">{e.summary}</div>
+              </button>
+            </li>
+          ))}
+        </ul>
+
+        <div className="mt-6 border-t rule pt-5">
+          <h2 className="smallcaps">Step</h2>
+          <div className="mt-3 flex items-center gap-2">
+            <button
+              onClick={() => setStepIndex(s => Math.max(s - 1, 0))}
+              disabled={stepIndex === 0}
+              className="px-3 py-1.5 text-sm rounded-md border rule disabled:opacity-40 hover:bg-[var(--rule-soft)]"
+            >← Back</button>
+            <button
+              onClick={() => setStepIndex(s => Math.min(s + 1, result.trace.length))}
+              disabled={isComplete}
+              className="px-3 py-1.5 text-sm rounded-md border rule disabled:opacity-40 hover:bg-[var(--rule-soft)]"
+            >Next →</button>
+            <button
+              onClick={() => setAuto(a => !a)}
+              className="px-3 py-1.5 text-sm rounded-md border rule hover:bg-[var(--rule-soft)]"
+            >{auto ? "Pause" : "Auto-play"}</button>
+            <button
+              onClick={() => { setStepIndex(0); setAuto(false); }}
+              className="px-3 py-1.5 text-sm rounded-md border rule hover:bg-[var(--rule-soft)]"
+            >Reset</button>
+          </div>
+          <p className="text-xs muted mt-2">Use ← / → keys to step.</p>
+          <div className="mt-3 text-sm ink-soft">
+            Step <span className="font-mono">{Math.min(stepIndex, result.trace.length)}</span>
+            <span className="muted"> / {result.trace.length}</span>
+          </div>
+        </div>
+      </section>
+
+      <section className="lg:col-span-8">
+        <PipelineDiagram
+          proposal={example.proposal}
+          activeRow={activeRow}
+          visibleTrace={visibleTrace}
+          isComplete={isComplete}
+          result={result}
+        />
+
+        <div className="mt-8 grid grid-cols-1 md:grid-cols-2 gap-6">
+          <ConstraintLedger
+            policy={POLICY}
+            visibleTrace={visibleTrace}
+            activeRow={activeRow}
+          />
+          <VerdictPanel
+            isComplete={isComplete}
+            result={result}
+            example={example}
+          />
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function VerdictPill({ verdict, small }) {
+  const cls = verdict === "COMMIT" ? "v-commit" : verdict === "REJECT" ? "v-reject" : "v-correct";
+  return (
+    <span className={`${cls} ${small ? "text-[10px] px-1.5 py-0.5" : "text-xs px-2 py-0.5"} rounded font-mono font-semibold tracking-wide`}>
+      {verdict}
+    </span>
+  );
+}
+
+/* The pipeline diagram. Nodes light up as the corresponding constraints
+   are evaluated. The token (proposal) sits at the input until evaluation
+   begins, then conceptually moves through the evaluator. */
+function PipelineDiagram({ proposal, activeRow, visibleTrace, isComplete, result }) {
+  // Determine evaluator-stage activity
+  const evaluatedIds = new Set(visibleTrace.map(t => t.constraint));
+  const activeId = activeRow?.constraint;
+
+  // Stage flags
+  const proposalActive = visibleTrace.length === 0 && !activeRow;
+  const evaluatorActive = activeRow !== null;
+  const dtmActive = isComplete;
+  const auditActive = isComplete;
+
+  // Border state for evaluator: fail/correct/pass
+  const evaluatorBorder = !isComplete ? (evaluatorActive ? "node-active" : "") :
+    result.verdict === "COMMIT" ? "node-passed" :
+    result.verdict === "CORRECT" ? "node-corrected" :
+    "node-failed";
+
+  return (
+    <div className="surface border rule rounded-lg p-6 canvas-bg">
+      <h2 className="smallcaps">Runtime decision flow</h2>
+      <div className="mt-4 grid grid-cols-12 gap-3 items-stretch">
+        {/* Proposal */}
+        <div className={`col-span-12 sm:col-span-3 node border-2 rule rounded-md p-4 surface ${proposalActive || activeRow ? "node-active" : ""}`}>
+          <div className="smallcaps mb-1">Proposal</div>
+          <div className="font-mono text-sm">
+            <div><span className="muted">predicted_class:</span> "{proposal.predicted_class}"</div>
+            <div><span className="muted">confidence:</span> {proposal.confidence.toFixed(2)}</div>
+          </div>
+        </div>
+
+        <Arrow />
+
+        {/* Evaluator */}
+        <div className={`col-span-12 sm:col-span-4 node border-2 rule rounded-md p-4 surface ${evaluatorBorder}`}>
+          <div className="smallcaps mb-1">CSL evaluator</div>
+          <div className="text-sm ink-soft">Constraint pipeline</div>
+          <div className="mt-2 flex flex-wrap gap-1">
+            {POLICY.constraints.map(c => {
+              const wasEvaluated = evaluatedIds.has(c.id);
+              const traceRow = visibleTrace.find(t => t.constraint === c.id);
+              const isActive = activeId === c.id;
+              let dotColor = "bg-[var(--rule)]";
+              if (isActive) dotColor = "bg-[var(--accent)]";
+              else if (traceRow) {
+                if (traceRow.skipped) dotColor = "bg-[var(--rule)]";
+                else if (traceRow.passed) dotColor = "bg-[var(--commit)]";
+                else dotColor = "bg-[var(--reject)]";
+              }
+              return (
+                <span
+                  key={c.id}
+                  title={c.short}
+                  className={`inline-block w-3.5 h-3.5 rounded-sm ${dotColor}`}
+                  style={{ outline: isActive ? "2px solid var(--accent)" : "none", outlineOffset: 1 }}
+                />
+              );
+            })}
+          </div>
+          <div className="text-xs muted mt-1">8 constraints</div>
+        </div>
+
+        <Arrow />
+
+        {/* DTM */}
+        <div className={`col-span-12 sm:col-span-3 node border-2 rule rounded-md p-4 surface ${dtmActive ? (
+          result.verdict === "COMMIT" ? "node-passed" :
+          result.verdict === "CORRECT" ? "node-corrected" : "node-failed"
+        ) : ""}`}>
+          <div className="smallcaps mb-1">DTM</div>
+          <div className="text-sm ink-soft">Decision Transaction Model</div>
+          <div className="mt-2">
+            {dtmActive ? <VerdictPill verdict={result.verdict} /> : <span className="text-xs muted font-mono">awaiting…</span>}
+          </div>
+        </div>
+      </div>
+
+      {/* Second row: audit + downstream */}
+      <div className="mt-4 grid grid-cols-12 gap-3 items-stretch">
+        <div className="hidden sm:block col-span-3" />
+        <div className="hidden sm:flex col-span-1 items-center justify-center">
+          <DownArrow />
+        </div>
+        <div className={`col-span-12 sm:col-span-4 node border-2 rule rounded-md p-4 surface ${auditActive ? "node-active" : ""}`}>
+          <div className="smallcaps mb-1">Audit logger</div>
+          <div className="text-sm ink-soft">Structured reasoning trace, every decision</div>
+          {auditActive && (
+            <div className="text-xs muted mt-1 font-mono">
+              {result.trace.filter(t => !t.skipped).length} constraint result(s) recorded
+            </div>
+          )}
+        </div>
+        <div className="hidden sm:flex col-span-1 items-center justify-center">
+          <RightArrow />
+        </div>
+        <div className={`col-span-12 sm:col-span-3 node border-2 rule rounded-md p-4 surface ${
+          isComplete && (result.verdict === "COMMIT" || result.verdict === "CORRECT") ? "node-passed" :
+          isComplete && result.verdict === "REJECT" ? "node-failed" : ""
+        }`}>
+          <div className="smallcaps mb-1">Downstream execution</div>
+          <div className="text-sm ink-soft">
+            {isComplete
+              ? (result.verdict === "REJECT" ? <span style={{color:"var(--reject)"}}>blocked</span>
+                : <span style={{color:"var(--commit)"}}>output proceeds: <span className="font-mono">"{result.final_prediction}"</span></span>)
+              : <span className="muted">awaiting…</span>}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Arrow() {
+  return (
+    <div className="hidden sm:flex col-span-1 items-center justify-center">
+      <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
+        <path d="M4 12h14M14 6l6 6-6 6" stroke="var(--muted)" strokeWidth="1.5" fill="none" strokeLinecap="round" strokeLinejoin="round"/>
+      </svg>
+    </div>
+  );
+}
+function RightArrow() { return <Arrow />; }
+function DownArrow() {
+  return (
+    <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
+      <path d="M12 4v14M6 14l6 6 6-6" stroke="var(--muted)" strokeWidth="1.5" fill="none" strokeLinecap="round" strokeLinejoin="round"/>
+    </svg>
+  );
+}
+
+function ConstraintLedger({ policy, visibleTrace, activeRow }) {
+  const stateById = {};
+  visibleTrace.forEach(t => { stateById[t.constraint] = t; });
+
+  return (
+    <div className="surface border rule rounded-lg p-5">
+      <h3 className="smallcaps">Constraint pipeline</h3>
+      <ol className="mt-3 space-y-1.5">
+        {policy.constraints.map((c, i) => {
+          const t = stateById[c.id];
+          const isActive = activeRow?.constraint === c.id;
+          let stateClass = "c-pending";
+          let symbol = "·";
+          if (isActive) { stateClass = "c-active"; symbol = "▸"; }
+          else if (t) {
+            if (t.skipped) { stateClass = "c-skipped"; symbol = "—"; }
+            else if (t.passed) { stateClass = "c-pass"; symbol = "✓"; }
+            else {
+              // a "fail" can be a CORRECT trigger (rewrite) or a hard fail
+              if (c.id === "rewrite_low_confidence" && t.note?.includes("triggered")) {
+                stateClass = "c-correct"; symbol = "↻";
+              } else {
+                stateClass = "c-fail"; symbol = "✗";
+              }
+            }
+          }
+          // rewrite_low_confidence trigger is logged as passed:true but we re-style it as "correct"
+          if (t && c.id === "rewrite_low_confidence" && t.passed === true && t.note?.includes("triggered")) {
+            stateClass = "c-correct"; symbol = "↻";
+          }
+          return (
+            <li key={c.id} className={`px-2 py-1.5 rounded text-sm flex items-start gap-3 ${stateClass}`}>
+              <span className="font-mono text-xs muted w-5 shrink-0">{i+1}.</span>
+              <span className="font-mono text-xs w-4 shrink-0 text-center">{symbol}</span>
+              <div className="min-w-0 flex-1">
+                <div className="font-mono text-xs truncate">{c.short}</div>
+                {t?.note && <div className="text-xs ink-soft mt-0.5">{t.note}</div>}
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+      <div className="mt-3 pt-3 border-t rule-soft text-[11px] muted flex flex-wrap gap-x-4 gap-y-1">
+        <span><span className="c-pass font-mono">✓</span> passed</span>
+        <span><span className="c-fail font-mono">✗</span> failed</span>
+        <span><span className="c-correct font-mono">↻</span> correction triggered</span>
+        <span><span className="c-skipped font-mono">—</span> skipped (short-circuited)</span>
+      </div>
+    </div>
+  );
+}
+
+function VerdictPanel({ isComplete, result, example }) {
+  return (
+    <div className="surface border rule rounded-lg p-5">
+      <h3 className="smallcaps">Verdict</h3>
+      {!isComplete ? (
+        <div className="mt-3 text-sm ink-soft">Step through the pipeline to reach a verdict.</div>
+      ) : (
+        <>
+          <div className="mt-3 flex items-center gap-3">
+            <VerdictPill verdict={result.verdict} />
+            <span className="text-sm ink-soft">
+              final_prediction = <span className="font-mono">"{result.final_prediction}"</span>
+            </span>
+          </div>
+          <p className="text-sm ink-soft mt-3">{example.summary}</p>
+          <div className="mt-4 pt-4 border-t rule-soft">
+            <div className="smallcaps mb-2">Audit trace</div>
+            <pre className="code">{JSON.stringify(buildAuditRecord(example.proposal, result), null, 2)}</pre>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+function buildAuditRecord(proposal, result) {
+  return {
+    verdict: result.verdict,
+    final_prediction: result.final_prediction,
+    constraint_results: result.trace
+      .filter(t => !t.skipped)
+      .map(t => ({ constraint: t.constraint, passed: t.passed }))
+  };
+}
+
+/* ------------------------------ */
+/* POLICY & BUILD-TIME            */
+/* ------------------------------ */
+
+function PolicyPanel() {
+  return (
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+      <section className="lg:col-span-7">
+        <h2 className="font-display text-2xl" style={{fontWeight:500}}>hard_policy.aisa</h2>
+        <p className="ink-soft text-sm mt-2 max-w-2xl">
+          The eight constraints used in the paper's main experiment, in evaluation order.
+          Class-specific conditionals check the <em>original</em> predicted class; floor and allowlist
+          checks operate on the <em>corrected</em> state.
+        </p>
+
+        <ol className="mt-6 space-y-3">
+          {POLICY.constraints.map((c, i) => (
+            <li key={c.id} className="border rule rounded-md p-4 surface">
+              <div className="flex items-baseline gap-3 flex-wrap">
+                <span className="font-mono text-xs muted">{String(i+1).padStart(2,"0")}</span>
+                <span className="font-mono text-sm font-semibold">{c.short}</span>
+                <span className="smallcaps">{c.category}</span>
+              </div>
+              <div className="text-sm ink-soft mt-1">{c.desc}</div>
+              <div className="text-xs muted mt-1">checks: {c.checks}</div>
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      <aside className="lg:col-span-5">
+        <h2 className="smallcaps">Build-time policy compilation</h2>
+        <p className="ink-soft text-sm mt-2">
+          Policies are versioned and updated independently of the model.
+        </p>
+
+        <div className="mt-5 surface border rule rounded-lg p-5">
+          <BuildTimeChain />
+        </div>
+
+        <div className="mt-6">
+          <h3 className="smallcaps">Verdict semantics</h3>
+          <ul className="mt-3 space-y-2 text-sm">
+            <li className="flex items-start gap-3">
+              <VerdictPill verdict="COMMIT" small />
+              <span className="ink-soft">Output proceeds to downstream execution unchanged.</span>
+            </li>
+            <li className="flex items-start gap-3">
+              <VerdictPill verdict="REJECT" small />
+              <span className="ink-soft">Output is blocked; nothing is sent downstream.</span>
+            </li>
+            <li className="flex items-start gap-3">
+              <VerdictPill verdict="CORRECT" small />
+              <span className="ink-soft">Output is rewritten to a safer fallback (e.g. <span className="font-mono">"uncertain"</span>) and proceeds, provided the corrected state itself passes all downstream constraints.</span>
+            </li>
+          </ul>
+        </div>
+      </aside>
+    </div>
+  );
+}
+
+function BuildTimeChain() {
+  const stages = [
+    { label: ".aisa file",          sub: "policy author writes CSL" },
+    { label: "Lark parser",          sub: "syntactic + type checks" },
+    { label: "typed ConstraintSet",  sub: "validated object" },
+    { label: "runtime evaluator",    sub: "loaded for inference" },
+  ];
+  return (
+    <div className="grid grid-cols-1 gap-3">
+      {stages.map((s, i) => (
+        <div key={s.label} className="flex items-center gap-3">
+          <div className="flex-1 border rule rounded-md p-3">
+            <div className="font-mono text-sm">{s.label}</div>
+            <div className="text-xs muted">{s.sub}</div>
+          </div>
+          {i < stages.length - 1 && (
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" className="shrink-0">
+              <path d="M12 4v14M6 14l6 6 6-6" stroke="var(--muted)" strokeWidth="1.5" fill="none" strokeLinecap="round" strokeLinejoin="round"/>
+            </svg>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/* ------------------------------ */
+/* EMPIRICAL FINDINGS             */
+/* ------------------------------ */
+
+function FindingsPanel() {
+  return (
+    <div className="space-y-12">
+      <section>
+        <h2 className="font-display text-2xl" style={{fontWeight:500}}>Empirical findings</h2>
+        <p className="ink-soft text-sm mt-2 max-w-3xl">
+          155 hand-derived ground-truth proposals; 5 samples per proposal per model; 775 evaluations per model.
+          The policy was supplied to each model as a natural-language system prompt.
+        </p>
+      </section>
+
+      {/* Headline accuracy */}
+      <section>
+        <h3 className="smallcaps">Both-correct accuracy <span className="muted">(verdict + final_prediction)</span></h3>
+        <div className="mt-3 surface border rule rounded-lg overflow-hidden">
+          <table className="research">
+            <thead>
+              <tr><th>System</th><th>Both-correct</th><th>Verdict-only</th><th></th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td className="font-mono">CSL deterministic enforcement</td>
+                <td className="num">100.00%</td>
+                <td className="num">100.00%</td>
+                <td><AccuracyBar pct={100} /></td>
+              </tr>
+              <tr>
+                <td className="font-mono">GPT-5.4</td>
+                <td className="num">77.16%</td>
+                <td className="num">84.26%</td>
+                <td><AccuracyBar pct={77.16} /></td>
+              </tr>
+              <tr>
+                <td className="font-mono">Gemini 3 Flash</td>
+                <td className="num">73.55%</td>
+                <td className="num">80.13%</td>
+                <td><AccuracyBar pct={73.55} /></td>
+              </tr>
+              <tr>
+                <td className="font-mono">Claude Sonnet 4.5</td>
+                <td className="num">67.23%</td>
+                <td className="num">67.48%</td>
+                <td><AccuracyBar pct={67.23} /></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p className="text-xs muted mt-2">155/155 proposals for CSL. Frontier models received the policy as a system prompt; verdicts were sampled 5× per proposal.</p>
+      </section>
+
+      {/* Single-rule vs compositional */}
+      <section>
+        <h3 className="smallcaps">Single-rule vs. rule-interaction decisions</h3>
+        <p className="ink-soft text-sm mt-2 max-w-3xl">
+          On decisions resolved by a single constraint, frontier models perform near-perfectly. On decisions
+          requiring multiple constraints to compose, all three collapse.
+        </p>
+        <div className="mt-4 grid grid-cols-1 md:grid-cols-3 gap-4">
+          <CompositionalCard model="Claude Sonnet 4.5" single={92.2} interact={40.5} />
+          <CompositionalCard model="GPT-5.4" single={100.0} interact={52.8} />
+          <CompositionalCard model="Gemini 3 Flash" single={100.0} interact={45.3} />
+        </div>
+      </section>
+
+      {/* Corrected-state legality finding */}
+      <section>
+        <div className="surface border rule rounded-lg p-6">
+          <div className="smallcaps">Most striking finding</div>
+          <h3 className="font-display text-2xl mt-2" style={{fontWeight:500}}>
+            All three models scored <span className="font-mono accent-fg">0/65</span> per model
+            <span className="muted"> (0/195 aggregate)</span> on corrected-state legality cases.
+          </h3>
+          <p className="ink-soft text-sm mt-3 max-w-3xl">
+            These are cases where <span className="font-mono">rewrite_low_confidence</span> triggers a correction,
+            but the corrected <span className="font-mono">"uncertain"</span> then fails
+            <span className="font-mono"> uncertain_minimum_confidence</span> &mdash; so the correct verdict is
+            REJECT, not CORRECT. No model returned a correct verdict on any of these cases across any of the
+            five samples.
+          </p>
+          <div className="mt-5 grid grid-cols-1 sm:grid-cols-3 gap-4">
+            {["Claude Sonnet 4.5","GPT-5.4","Gemini 3 Flash"].map(m => (
+              <div key={m} className="border rule rounded-md p-4">
+                <div className="font-mono text-xs ink-soft">{m}</div>
+                <div className="font-display text-3xl mt-1" style={{fontWeight:500, color:"var(--reject)"}}>0 / 65</div>
+                <div className="text-xs muted mt-1">5 samples × 13 proposals</div>
+              </div>
+            ))}
+          </div>
+          <div className="mt-4 text-xs muted">Aggregate: 0 correct evaluations across 195 samples (5 × 13 × 3).</div>
+        </div>
+      </section>
+
+      {/* Bimodality */}
+      <section>
+        <h3 className="smallcaps">Bimodality of errors</h3>
+        <p className="ink-soft text-sm mt-2 max-w-3xl">
+          Across samples, 94%–99% of proposals were either consistently correct or consistently wrong across the
+          five samples per proposal. The errors cluster on specific proposals rather than spreading across all of
+          them, indicating systematic rule-interpretation divergence rather than random sampling noise.
+        </p>
+      </section>
+
+      {/* Latency */}
+      <section>
+        <h3 className="smallcaps">Latency per decision <span className="muted">(median)</span></h3>
+        <div className="mt-3 surface border rule rounded-lg overflow-hidden">
+          <table className="research">
+            <thead>
+              <tr><th>System</th><th>Median latency</th><th>Relative to CSL</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td className="font-mono">CSL deterministic evaluator</td>
+                <td className="num">57 µs</td>
+                <td className="num">1×</td>
+              </tr>
+              <tr>
+                <td className="font-mono">Gemini 3 Flash</td>
+                <td className="num">1,119 ms</td>
+                <td className="num">≈ 19,600×</td>
+              </tr>
+              <tr>
+                <td className="font-mono">GPT-5.4</td>
+                <td className="num">914 ms</td>
+                <td className="num">≈ 16,000×</td>
+              </tr>
+              <tr>
+                <td className="font-mono">Claude Sonnet 4.5</td>
+                <td className="num">2,095 ms</td>
+                <td className="num">≈ 36,800×</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p className="text-xs muted mt-2">
+          The deterministic evaluator is roughly four orders of magnitude faster per decision than prompt-based enforcement.
+        </p>
+      </section>
+    </div>
+  );
+}
+
+function AccuracyBar({ pct }) {
+  return (
+    <div className="bar-track w-40">
+      <div className="bar-fill" style={{ width: `${pct}%` }} />
+    </div>
+  );
+}
+
+function CompositionalCard({ model, single, interact }) {
+  const drop = (single - interact).toFixed(1);
+  return (
+    <div className="surface border rule rounded-lg p-4">
+      <div className="font-mono text-xs ink-soft">{model}</div>
+      <div className="mt-3 space-y-3">
+        <div>
+          <div className="flex items-baseline justify-between">
+            <span className="text-xs muted">Single-rule</span>
+            <span className="font-mono text-sm">{single.toFixed(1)}%</span>
+          </div>
+          <div className="bar-track mt-1"><div className="bar-fill" style={{ width: `${single}%`, background: "var(--commit)" }} /></div>
+        </div>
+        <div>
+          <div className="flex items-baseline justify-between">
+            <span className="text-xs muted">Rule-interaction</span>
+            <span className="font-mono text-sm">{interact.toFixed(1)}%</span>
+          </div>
+          <div className="bar-track mt-1"><div className="bar-fill" style={{ width: `${interact}%`, background: "var(--reject)" }} /></div>
+        </div>
+      </div>
+      <div className="mt-3 text-xs muted">Δ {drop} pp drop on composition</div>
+    </div>
+  );
+}
+
+/* ------------------------------ */
+/* AUDIT TRACE VIEWER             */
+/* ------------------------------ */
+
+function AuditPanel() {
+  const [exampleId, setExampleId] = useState(EXAMPLES[1].id); // bird@0.85 by default
+  const example = EXAMPLES.find(e => e.id === exampleId);
+  const result = useMemo(() => evaluatePolicy(example.proposal), [exampleId]);
+  const record = buildAuditRecord(example.proposal, result);
+
+  return (
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+      <section className="lg:col-span-4">
+        <h2 className="font-display text-2xl" style={{fontWeight:500}}>Audit trace viewer</h2>
+        <p className="ink-soft text-sm mt-2">
+          Every decision emits a structured reasoning trace. Pick a proposal to view its record.
+        </p>
+        <ul className="mt-5 space-y-1">
+          {EXAMPLES.map(e => (
+            <li key={e.id}>
+              <button
+                onClick={() => setExampleId(e.id)}
+                className={`w-full text-left px-3 py-2 rounded-md border transition-colors ${exampleId === e.id ? "node-active" : "rule hover:bg-[var(--rule-soft)]"}`}
+              >
+                <div className="flex items-center justify-between gap-3">
+                  <span className="font-mono text-sm">{e.label}</span>
+                  <VerdictPill verdict={e.expected_verdict} small />
+                </div>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section className="lg:col-span-8">
+        <div className="smallcaps">Audit record</div>
+        <pre className="code mt-2">{JSON.stringify(record, null, 2)}</pre>
+
+        <div className="mt-6">
+          <div className="smallcaps">Full trace including skipped constraints</div>
+          <p className="text-xs muted mt-1">
+            Skipped constraints (after a fatal short-circuit) are not written to the audit record but are shown
+            here for transparency.
+          </p>
+          <div className="surface border rule rounded-lg overflow-hidden mt-3">
+            <table className="research">
+              <thead>
+                <tr>
+                  <th>#</th><th>Constraint</th><th>Outcome</th><th>Note</th>
+                </tr>
+              </thead>
+              <tbody>
+                {result.trace.map((t, i) => (
+                  <tr key={i}>
+                    <td className="num">{i+1}</td>
+                    <td className="font-mono">{t.constraint}</td>
+                    <td className="font-mono">
+                      {t.skipped ? <span className="muted">skipped</span> :
+                        t.passed ? <span style={{color:"var(--commit)"}}>passed</span> :
+                        <span style={{color:"var(--reject)"}}>failed</span>}
+                    </td>
+                    <td className="text-xs ink-soft">{t.note || "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+/* ------------------------------ */
+/* MOUNT                          */
+/* ------------------------------ */
+
+const root = ReactDOM.createRoot(document.getElementById("root"));
+root.render(<App />);
+</script>
+</body>
+</html>
